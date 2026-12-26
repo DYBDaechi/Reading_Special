@@ -402,7 +402,7 @@ const unlocked=set=>!!CODES[set];
 
 /* ---------- 임시 저장 (이 기기에서만) ---------- */
 const KEY='rd-draft-v2';
-function saveDraft(){try{localStorage.setItem(KEY,JSON.stringify({nm:$('#nm').value,cls:clsVal(),st,codes:CODES,code:CUR?CUR.code:'',at:Date.now()}));}catch(e){}}
+function saveDraft(){try{localStorage.setItem(KEY,JSON.stringify({nm:$('#nm').value,cls:clsVal(),st,codes:CODES,code:CUR?CUR.code+(CUR.paper?'-P':''):'',at:Date.now()}));}catch(e){}}
 async function loadDraft(){try{const d=JSON.parse(localStorage.getItem(KEY)||'null'); if(!d||Date.now()-d.at>1000*60*60*24*14)return;
   $('#nm').value=d.nm||''; if(d.cls){const r=document.querySelector(`input[name=cls][value="${d.cls}"]`); if(r)r.checked=true;}
   for(const [set,code] of Object.entries(d.codes||{}))await unlock(set,code);
@@ -467,14 +467,14 @@ function sentHTML(p,n,cx){
   f.mods.forEach((m,k)=>list.push(`<span><em style="color:var(--mk-m)">${esc(m.t)}</em><q>${esc(txt(m.s,m.e))}</q><button type="button" data-del="mods" data-k="${k}" aria-label="지우기">×</button></span>`));
   (f.ncl||[]).forEach((m,k)=>list.push(`<span><em style="color:var(--mk-c,#2b62b8)">명사절</em><q>${esc(txt(m.s,m.e))}</q><button type="button" data-del="ncl" data-k="${k}" aria-label="지우기">×</button></span>`));
   return `<div class="fs" data-n="${n}"${cx?` data-k="${esc(cx.k)}"`:''}>
-    <div class="fs-h"><b><i>${cx?cx.no:'★ '+n}</i>번 문장</b><div class="chk"><span class="${d.subj&&d.verbs?'on':''}">주어·동사</span><span class="${d.form?'on':''}">형식</span><span class="${d.tr?'on':''}">해석</span></div></div>
+    <div class="fs-h"><b><i>${cx?cx.no:'★ '+n}</i>번 문장</b><div class="chk"><span class="${d.subj&&d.verbs?'on':''}">주어·동사</span><span class="${d.form?'on':''}">형식</span>${cx&&cx.noTr?'':`<span class="${d.tr?'on':''}">해석</span>`}</div></div>
     <div class="tools" role="tablist">${tabs}</div>
     <div class="how">${how}</div>
     <div class="mk">${MK.render(toks,f,{btn:true,pend:u.pend&&u.pend.start!=null?{start:u.pend.start}:u.pend&&u.pend.head?{head:u.pend.head}:null})}</div>
     ${pick}
     ${list.length?`<div class="marks">${list.join('')}</div>`:''}
     <div><p class="lbl">문장 형식 <small>주절 기준</small></p><div class="forms">${MK.FORM.map((t,i)=>`<button type="button" data-form="${i+1}" aria-pressed="${f.form===i+1}">${t}</button>`).join('')}<button type="button" data-form="0" aria-pressed="${f.form===0}">수동태 (형식 X)</button></div></div>
-    <div><p class="lbl">해석</p><textarea rows="2" data-tr="1" id="tr-${esc(cx?'h'+cx.no:p.id)}-${n}" placeholder="${cx?cx.no:n}번 문장 해석">${esc(f.tr||'')}</textarea></div>
+    ${cx&&cx.noTr?'':`<div><p class="lbl">해석</p><textarea rows="2" data-tr="1" id="tr-${esc(cx?'h'+cx.no:p.id)}-${n}" placeholder="${cx?cx.no:n}번 문장 해석">${esc(f.tr||'')}</textarea></div>`}
   </div>`;
 }
 function qBlock(p,s,k,q){
@@ -642,8 +642,9 @@ const hkeyed=(pid,n)=>!!TXT[pid]?.[n];
 function hwSave(){try{localStorage.setItem(hkey(),JSON.stringify({t:HT,at:Date.now()}));}catch(e){} saveDraft();}
 function hwLoad(){for(const k in HT)delete HT[k]; try{const d=JSON.parse(localStorage.getItem(hkey())||'null'); if(d)Object.assign(HT,d.t||{});}catch(e){}}
 function hwSentHTML(pid,n,k){const key=pid+'|'+n, f=hst(key);
-  if(hkeyed(pid,n))return sentHTML(P(pid),n,{f,u:ui('H'+key,n),k:key,no:k+1});
+  if(hkeyed(pid,n))return sentHTML(P(pid),n,{f,u:ui('H'+key,n),k:key,no:k+1,noTr:!!(HW&&HW.paper)});
   const en=((TXT._s||{})[pid]||{})[n]||'';
+  if(HW&&HW.paper)return `<div class="fs hwi done" data-k="${esc(key)}"><div class="lb"><i>${k+1}</i>번 문장</div><div class="en">${esc(en)}</div><p class="hint" style="margin:4px 0 0">이 문장은 종이에 해석만 하면 돼요.</p></div>`;
   return `<div class="fs hwi${f.tr.trim()?' done':''}" data-k="${esc(key)}"><div class="lb"><i>${k+1}</i>번 문장</div><div class="en">${esc(en)}</div><textarea rows="2" id="hw-${k}" data-tr="1" placeholder="${k+1}번 해석">${esc(f.tr)}</textarea></div>`;}
 function renderHW(){
   $('#cards').hidden=true;
@@ -652,7 +653,7 @@ function renderHW(){
   if(!unlocked(HW.s)){
     body=`<p class="hint">선생님이 알려 준 <b>코드</b>를 넣어 주세요.</p><div class="lock"><input type="text" id="code-in" maxlength="8" autocomplete="off" autocapitalize="characters" placeholder="코드 6자리" aria-label="숙제 코드"><button class="btn" type="button" id="code-go">열기</button></div><p class="err" id="code-err"></p>`;
   }else body=items.map(([pid,n],k)=>hwSentHTML(pid,n,k)).join('');
-  $('#hwbox').innerHTML=`<section class="card"><div class="ch"><div class="hwhead"><b>📝 해석 숙제</b></div><span class="prog" id="hw-prog"></span></div><div class="cb"><p class="hint">문장마다 주어·동사·준동사·수식어를 표시하고, 문장 형식을 고른 뒤 해석을 쓰세요. 모르는 부분은 아는 만큼만 해도 괜찮아요.</p>${body}</div></section>`;
+  $('#hwbox').innerHTML=`<section class="card"><div class="ch"><div class="hwhead"><b>📝 ${HW.paper?'종이 해석 숙제':'해석 숙제'}</b></div><span class="prog" id="hw-prog"></span></div><div class="cb"><p class="hint">${HW.paper?'해석은 <b>종이 숙제지</b>에 쓰고, 여기서는 문장마다 <b>형식</b>을 고르고 <b>주어·동사·준동사·수식어·명사절</b>만 표시해서 제출하세요.':'문장마다 주어·동사·준동사·수식어를 표시하고, 문장 형식을 고른 뒤 해석을 쓰세요.'} 모르는 부분은 아는 만큼만 해도 괜찮아요.</p>${body}</div></section>`;
   if(!unlocked(HW.s)){const go=async()=>{const v=$('#code-in').value; if(!v.trim())return; $('#code-go').disabled=true; const ok=await unlock(HW.s,v); $('#code-go').disabled=false;
       if(ok){hwSave();renderHW();} else $('#code-err').textContent='코드가 맞지 않아요. 선생님이 알려 준 코드를 다시 확인해 주세요. (숫자 0과 영어 O를 헷갈리기 쉬워요)';};
     $('#code-go').onclick=go; $('#code-in').onkeydown=e=>{if(e.key==='Enter')go();};}
@@ -667,7 +668,7 @@ $('#hwbox').addEventListener('input',e=>{const t=e.target; const fs=t.closest('.
   updateBar(); hwSave();});
 $('#hwbox').addEventListener('click',e=>{const b=e.target.closest('button'); if(!b)return; const fs=b.closest('.fs'); if(!fs||!fs.dataset.k)return;
   const key=fs.dataset.k, n=+fs.dataset.n; if(sentAct(b,hst(key),ui('H'+key,n)))rerenderHW(key);});
-function hwDone(pid,n){const f=hst(pid+'|'+n), d=sentDone(f); return hkeyed(pid,n)?d.tr&&d.form&&d.subj&&d.verbs:d.tr;}
+function hwDone(pid,n){const f=hst(pid+'|'+n), d=sentDone(f); if(HW&&HW.paper)return hkeyed(pid,n)?d.form&&d.subj&&d.verbs:true; return hkeyed(pid,n)?d.tr&&d.form&&d.subj&&d.verbs:d.tr;}
 function hwCount(){const it=hwItems(); return {d:it.filter(([p,n])=>hwDone(p,n)).length,n:it.length};}
 async function sendHW(){
   const nm=$('#nm').value.trim(), c=clsVal(); const miss=[]; if(!nm)miss.push('이름'); if(!c)miss.push('반');
@@ -675,9 +676,9 @@ async function sendHW(){
   if(miss.length){er.textContent=`${miss.join('과 ')}을(를) 먼저 적어 주세요. (맨 위)`; window.scrollTo({top:0,behavior:'smooth'}); return;}
   if(!unlocked(HW.s)){er.textContent='먼저 코드를 넣어 문장을 열어 주세요.'; return;}
   const {d,n}=hwCount();
-  if(d<n&&!$('#send').dataset.sure){$('#send').dataset.sure='1';$('#send').textContent='그래도 제출';er.textContent=`아직 다 하지 않은 문장이 ${n-d}개 있어요. (해석·형식·주어·동사) 그래도 제출하려면 한 번 더 누르세요.`;setTimeout(()=>{delete $('#send').dataset.sure;$('#send').textContent='제출하기';},5000);return;}
+  if(d<n&&!$('#send').dataset.sure){$('#send').dataset.sure='1';$('#send').textContent='그래도 제출';er.textContent=`아직 다 하지 않은 문장이 ${n-d}개 있어요. (${HW.paper?'':'해석·'}형식·주어·동사) 그래도 제출하려면 한 번 더 누르세요.`;setTimeout(()=>{delete $('#send').dataset.sure;$('#send').textContent='제출하기';},5000);return;}
   er.textContent=''; if(sending)return; sending=true; $('#send').disabled=true; $('#send').textContent='보내는 중…';
-  NEXT_RK=RS.newRk(); const pl={v:3,k:'tr',rk:NEXT_RK,hw:HW.id,nm,c,t:Date.now(),items:hwItems().map(([p,n])=>{const f=hst(p+'|'+n); return hkeyed(p,n)?[p,n,f.tr.trim(),{form:f.form,subj:f.subj,verbs:f.verbs,nf:f.nf,mods:f.mods,ncl:f.ncl||[]}]:[p,n,f.tr.trim()];})};
+  NEXT_RK=RS.newRk(); const pl={v:3,k:'tr',rk:NEXT_RK,hw:HW.id,...(HW.paper?{pp:1}:{}),nm,c,t:Date.now(),items:hwItems().map(([p,n])=>{const f=hst(p+'|'+n); return hkeyed(p,n)?[p,n,f.tr.trim(),{form:f.form,subj:f.subj,verbs:f.verbs,nf:f.nf,mods:f.mods,ncl:f.ncl||[]}]:[p,n,f.tr.trim()];})};
   const code='RD3.'+b64(JSON.stringify(pl)); let ok=false;
   if(FORM.action&&FORM.name&&FORM.data){try{const fd=new URLSearchParams(); fd.append(FORM.name,nm); if(FORM.cls)fd.append(FORM.cls,c); fd.append(FORM.data,code);
       await fetch(FORM.action,{method:'POST',mode:'no-cors',body:fd}); ok=true;}catch(e){ok=false;}}
@@ -694,7 +695,7 @@ async function sendHW(){
 
 /* ======================== 숙제 코드 ======================== */
 function renderCode(msg){
-  if(CUR){$('#codebox').innerHTML=`<div class="curcode"><b>${esc(CUR.code)}</b><span class="hint">${CUR.type==='tr'?'해석 숙제':'★ 문장 분석 숙제'}</span><button class="rm" type="button" id="code-x">다른 숙제 코드 넣기</button></div>${sentAt()?`<p class="hint" style="margin:8px 0 0;color:var(--ok)">✅ ${fmtT(sentAt())}에 이 숙제를 제출했어요. 다시 해서 내면 선생님께 새로 한 번 더 제출돼요.</p>`:''}`;
+  if(CUR){$('#codebox').innerHTML=`<div class="curcode"><b>${esc(CUR.code)}</b><span class="hint">${CUR.type==='tr'?(CUR.paper?'종이 해석 숙제 · 표시만':'해석 숙제'):'★ 문장 분석 숙제'}</span><button class="rm" type="button" id="code-x">다른 숙제 코드 넣기</button></div>${sentAt()?`<p class="hint" style="margin:8px 0 0;color:var(--ok)">✅ ${fmtT(sentAt())}에 이 숙제를 제출했어요. 다시 해서 내면 선생님께 새로 한 번 더 제출돼요.</p>`:''}`;
     $('#code-x').onclick=()=>{CUR=null; HW=null; saveDraft(); applyCode();}; return;}
   $('#codebox').innerHTML=`<div class="lock"><input type="text" id="code-in" class="codein" maxlength="24" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="예: K7QM-2PXA" aria-label="숙제 코드"><button class="btn" type="button" id="code-go">열기</button></div><p class="err" id="code-err">${esc(msg||'')}</p><p class="hint">숫자 0·1, 영어 O·I는 코드에 쓰지 않아요.</p>`;
   const go=()=>openCode($('#code-in').value);
@@ -706,13 +707,14 @@ async function openCode(v,quiet){
   const b=$('#code-go'); if(b)b.disabled=true;
   const ok=unlocked(r.set)&&CODES[r.set]===r.key?true:await unlock(r.set,r.key);
   if(!ok){if(!quiet)renderCode('코드가 맞지 않아요. 한 글자씩 다시 확인해 주세요.'); return false;}
+  const cl=HC.clean(v); r.paper=r.type==='tr'&&cl.length>HC.clean(r.code).length&&cl.endsWith('P');
   CUR=r; saveDraft(); applyCode(); return true;
 }
 function applyCode(){
   renderCode(); $('#done').innerHTML=''; const er=$('#bar-err'); if(er)er.textContent='';
   if(!CUR){picked.length=0; HW=null; $('#hwbox').innerHTML=''; $('#cards').hidden=false; renderCards(); return;}
   if(CUR.type==='star'){HW=null; $('#hwbox').innerHTML=''; picked.splice(0,picked.length,...CUR.ids); $('#cards').hidden=false; renderCards();}
-  else{picked.length=0; HW={id:CUR.code,s:CUR.set,items:CUR.items}; hwLoad(); renderHW();}
+  else{picked.length=0; HW={id:CUR.code,s:CUR.set,items:CUR.items,paper:!!CUR.paper}; hwLoad(); renderHW();}
 }
 (async()=>{await loadDraft();
   const m=/[#&]c=([A-Za-z0-9-]+)/.exec(location.hash);
